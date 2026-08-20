@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "score-to-wav"
+version = "0.1.0"
+description = "Render ABC scores to 48 kHz WAV (FluidSynth + optional Grok TTS)"
+readme = "CREDITS.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+authors = [{ name = "Kevin Byrne" }]
+dependencies = ["mido", "numpy"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+score-to-wav = "score_to_wav.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

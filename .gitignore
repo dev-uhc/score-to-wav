@@ -1,0 +1,10 @@
+.venv/
+assets/*.sf2
+assets/*.sf3
+work/
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+*.egg-info/
+.superpowers/
