@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EvalReport",
+  "type": "object",
+  "required": ["ok", "engine", "wav", "ir", "checks", "metrics", "fix_hint"],
+  "properties": {
+    "ok": { "type": "boolean" },
+    "engine": { "type": "string" },
+    "wav": { "type": "string" },
+    "ir": { "type": "string" },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "ok", "detail"],
+        "properties": {
+          "code": { "type": "string" },
+          "ok": { "type": "boolean" },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "metrics": { "type": "object" },
+    "fix_hint": { "type": "string" }
+  }
+}

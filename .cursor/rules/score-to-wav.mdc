@@ -1,0 +1,18 @@
+---
+description: score-to-wav AI-first rules — eval.json is the only success gate
+alwaysApply: true
+---
+
+# score-to-wav
+
+1. You are the primary contributor. Kevin listens last, not first.
+2. Never say “it sounds good” or “should work.” Quote `eval.json` / pytest.
+3. Music job: run `iterate` or `render` + `eval`. Success = `"ok": true`.
+4. Code change: pytest + `eval --fixtures`. Success = both exit 0.
+5. On failure, read `fix_hint` and `checks[].code`. Change that layer only. Re-run the same command.
+6. Three failures of the same `code` → stop and report. Do not start a fourth rewrite.
+7. Do not install PyTorch, lilypond, dotnet, or voicebanks to “make eval pass.”
+8. Do not vendor GPL sources. Do not claim TTS Output is a human singer.
+9. A fork is not integrated until it produces a WAV that **this same** `eval` schema accepts (`engine` field set to the fork name).
+
+Use `/opt/homebrew/bin/python3.12` only. Do not call `https://api.x.ai/v1` unless the operator approves that billed call. Offline: `render` or `--voice midi-choir`.

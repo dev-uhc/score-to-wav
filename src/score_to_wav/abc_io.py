@@ -51,35 +51,33 @@ def _snap_beats(ticks: int, ticks_per_beat: int) -> float:
     return round(ticks / ticks_per_beat * 16) / 16
 
 
-def _notes_from_midi(mid_path: Path) -> tuple[int, list[Note]]:
-    mid = mido.MidiFile(mid_path)
-    tpb = mid.ticks_per_beat or 480
-    tempo_bpm = 120
-    events: list[tuple[int, mido.Message]] = []
-    for track in mid.tracks:
-        abs_tick = 0
-        for msg in track:
-            abs_tick += msg.time
-            if msg.type == "set_tempo":
-                tempo_bpm = int(round(60_000_000 / msg.tempo))
-            if msg.type in ("note_on", "note_off"):
-                events.append((abs_tick, msg))
-    events.sort(key=lambda item: item[0])
+def _voice_names(text: str) -> list[str]:
+    names: list[str] = []
+    for line in text.splitlines():
+        if line.startswith("V:"):
+            match = re.search(r'name="([^"]+)"', line)
+            names.append(match.group(1) if match else f"voice{len(names) + 1}")
+    return names or ["melody"]
 
-    open_notes: dict[int, tuple[int, int]] = {}
+
+def _notes_from_midi_track(
+    track: mido.MidiTrack, tpb: int, origin: int
+) -> list[Note]:
+    events: list[tuple[int, mido.Message]] = []
+    abs_tick = 0
+    for msg in track:
+        abs_tick += msg.time
+        if msg.type in ("note_on", "note_off"):
+            events.append((abs_tick, msg))
+    open_notes: dict[int, int] = {}
     raw: list[tuple[int, int, int]] = []
     for tick, msg in events:
-        note = msg.note
         if msg.type == "note_on" and msg.velocity > 0:
-            open_notes[note] = (tick, msg.velocity)
+            open_notes[msg.note] = tick
         else:
-            start = open_notes.pop(note, None)
+            start = open_notes.pop(msg.note, None)
             if start is not None:
-                raw.append((start[0], tick, note))
-    if not raw:
-        raise AbcError("abc2midi produced no notes")
-
-    origin = min(item[0] for item in raw)
+                raw.append((start, tick, msg.note))
     notes = [
         Note(
             midi=pitch,
@@ -89,7 +87,35 @@ def _notes_from_midi(mid_path: Path) -> tuple[int, list[Note]]:
         for start, end, pitch in raw
     ]
     notes.sort(key=lambda n: (n.start_beat, n.midi))
-    return tempo_bpm, notes
+    return notes
+
+
+def _notes_from_midi(mid_path: Path) -> tuple[int, list[list[Note]]]:
+    mid = mido.MidiFile(mid_path)
+    tpb = mid.ticks_per_beat or 480
+    tempo_bpm = 120
+    for track in mid.tracks:
+        abs_tick = 0
+        for msg in track:
+            abs_tick += msg.time
+            if msg.type == "set_tempo":
+                tempo_bpm = int(round(60_000_000 / msg.tempo))
+    all_onsets: list[int] = []
+    for track in mid.tracks:
+        abs_tick = 0
+        for msg in track:
+            abs_tick += msg.time
+            if msg.type == "note_on" and msg.velocity > 0:
+                all_onsets.append(abs_tick)
+    if not all_onsets:
+        raise AbcError("abc2midi produced no notes")
+    origin = min(all_onsets)
+    tracks: list[list[Note]] = []
+    for track in mid.tracks:
+        notes = _notes_from_midi_track(track, tpb, origin)
+        if notes:
+            tracks.append(notes)
+    return tempo_bpm, tracks
 
 
 def abc_to_ir(abc_path: Path) -> Score:
@@ -98,22 +124,24 @@ def abc_to_ir(abc_path: Path) -> Score:
     with tempfile.TemporaryDirectory() as tmp:
         mid = Path(tmp) / "score.mid"
         _run_abc2midi(path, mid)
-        tempo_bpm, notes = _notes_from_midi(mid)
+        tempo_bpm, note_tracks = _notes_from_midi(mid)
 
     declared = _tempo_from_abc(text)
     if declared is not None:
         tempo_bpm = declared
 
+    names = _voice_names(text)
     lyrics = _lyrics_from_abc(text)
-    if lyrics:
-        if len(lyrics) != len(notes):
-            raise AbcError(
-                f"lyric token count {len(lyrics)} != note count {len(notes)}"
-            )
-        for note, word in zip(notes, lyrics):
-            note.lyric = word
+    tracks: list[Track] = []
+    for index, notes in enumerate(note_tracks):
+        name = names[index] if index < len(names) else f"voice{index + 1}"
+        if index == 0 and lyrics:
+            if len(lyrics) != len(notes):
+                raise AbcError(
+                    f"lyric token count {len(lyrics)} != note count {len(notes)}"
+                )
+            for note, word in zip(notes, lyrics):
+                note.lyric = word
+        tracks.append(Track(name=name, program=0, notes=notes))
 
-    return Score(
-        tempo_bpm=tempo_bpm,
-        tracks=[Track(name="melody", program=0, notes=notes)],
-    )
+    return Score(tempo_bpm=tempo_bpm, tracks=tracks)

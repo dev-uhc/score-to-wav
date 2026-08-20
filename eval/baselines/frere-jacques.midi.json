@@ -1,0 +1,7 @@
+{
+  "engine": "midi",
+  "median_f0_error_st": null,
+  "duration_sec": 10.67,
+  "duration_rel_delta": 0.05,
+  "f0_st_delta": 0.5
+}

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
+import wave
 from pathlib import Path
 
 import mido
+import numpy as np
 
+from score_to_wav.audio_contract import CONTRACT_RATE
 from score_to_wav.ir import Score
 
 TICKS_PER_BEAT = 480
@@ -95,4 +98,27 @@ def render_midi(
         if result.returncode != 0 or not out_wav.is_file():
             err = (result.stderr or result.stdout or "fluidsynth failed").strip()
             raise MidiRenderError(err)
+    _trim_trailing_silence(out_wav)
     return out_wav
+
+
+def _trim_trailing_silence(path: Path, pad_sec: float = 0.05) -> None:
+    with wave.open(str(path), "rb") as wav:
+        channels = wav.getnchannels()
+        rate = wav.getframerate()
+        frames = np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2")
+    if frames.size == 0:
+        return
+    stereo = frames.reshape(-1, channels)
+    energy = np.max(np.abs(stereo), axis=1)
+    nonzero = np.nonzero(energy > 64)[0]
+    if nonzero.size == 0:
+        return
+    end = min(int(nonzero[-1] + pad_sec * rate), stereo.shape[0])
+    trimmed = stereo[:end]
+    with wave.open(str(path), "w") as wav:
+        wav.setnchannels(channels)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes(trimmed.astype(np.int16).tobytes())
+
